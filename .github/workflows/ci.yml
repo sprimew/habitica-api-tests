@@ -1,11 +1,14 @@
-name: Habitica API Tests CI
+name: Habitica QA Pipeline (ЛР4–ЛР6)
 
 on:
   push:
     branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
 
 jobs:
-  api-tests:
+  api-and-security-tests:
+    name: Автотесты API и Security + npm audit (ЛР4, ЛР6)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -14,10 +17,35 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install dependencies
         run: npm install @playwright/test
 
-      - name: Run API tests
-        run: npx playwright test api.spec.js
+      - name: Security audit (npm audit)
+        run: npm audit --audit-level=high
+
+      - name: Run API & Security tests
+        run: npx playwright test api.spec.js security.spec.js
+
+  k6-smoke-load:
+    name: Нагрузочный smoke-прогон k6 (ЛР5)
+    runs-on: ubuntu-latest
+    needs: api-and-security-tests
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Start server and run k6 smoke test
+        run: |
+          node server.js &
+          sleep 2
+          k6 run --vus 10 --duration 15s spike-test.js
